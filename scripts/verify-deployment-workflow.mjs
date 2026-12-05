@@ -11,8 +11,9 @@ const [workflow, verificationWorkflow, nodePin, packageText, deploymentPolicyTex
 const packageJson = JSON.parse(packageText);
 const deploymentPolicy = JSON.parse(deploymentPolicyText);
 const requiredFragments = [
-  'echo "should_deploy=true" >> "$GITHUB_OUTPUT"',
-  "Successful main CI: automatically deploying the verified main revision.",
+  "workflow_dispatch:",
+  "I_APPROVE_PRODUCTION_DEPLOY",
+  "if: github.event_name == 'workflow_dispatch'",
   "node-version-file: .nvmrc",
   '[[ "$NODE_VERSION" == "24.23.0" ]]',
   'test "$AWS_REGION" = "us-east-1"',
@@ -55,8 +56,11 @@ if (!verificationWorkflow.includes("node-version-file: .nvmrc")
   || !verificationWorkflow.includes('test "$(node --version)" = "v24.23.0"')) {
   throw new Error("CI is not enforcing the shared Node.js 24.23.0 pin");
 }
-if (workflow.includes('echo "should_deploy=false"')) {
-  throw new Error("successful main CI is still configured as verification-only");
+if (workflow.includes("workflow_run:")) {
+  throw new Error("the standalone deployment workflow must not auto-deploy after another workflow completes");
+}
+if (!workflow.includes("Checkout immutable main revision") || !workflow.includes("ref: main")) {
+  throw new Error("manual standalone deployment must target the reviewed main revision");
 }
 if (workflow.includes("authorization-type NONE") || workflow.includes("route_auth")) {
   throw new Error("deployment workflow must not weaken API Gateway route authorization");
