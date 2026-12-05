@@ -1,10 +1,6 @@
 name: Deploy Agent Exchange
 
 on:
-  workflow_run:
-    workflows: ["Agent Exchange"]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       production_approval:
@@ -30,14 +26,10 @@ env:
 
 jobs:
   gate:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (
-        github.event_name == 'workflow_run' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.conclusion == 'success'
-      )
+    # Production auto-deploys are owned by x-pact-pro/PDAO-Wallet,
+    # which builds and gates the canonical services/agent-exchange source.
+    # Keep this standalone repository as an explicitly approved maintenance path.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     outputs:
@@ -48,7 +40,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 2
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || 'main' }}
+          ref: main
 
       - name: Resolve deployment SHA
         id: sha
@@ -140,19 +132,11 @@ jobs:
 
       - name: Decide whether the production Lambda needs a deployment
         id: changes
-        env:
-          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
 
-          if [ "$MANUAL" = "true" ]; then
-            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
-            echo "Manual dispatch: deploying the current verified main revision."
-            exit 0
-          fi
-
           echo "should_deploy=true" >> "$GITHUB_OUTPUT"
-          echo "Successful main CI: automatically deploying the verified main revision."
+          echo "Approved manual dispatch: deploying the verified main revision."
 
   deploy:
     name: Deploy production Lambda
