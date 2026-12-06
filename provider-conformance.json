@@ -109,8 +109,8 @@
       "contains": "npm run provider:gate"
     },
     {
-      "file": ".github/workflows/agent-exchange-deploy.yml",
-      "contains": "npm run provider:gate -- --surface lambda"
+      "file": "docs/deployment-source.md",
+      "contains": ".github/workflows/agent-exchange-production.yml"
     }
   ]
 }

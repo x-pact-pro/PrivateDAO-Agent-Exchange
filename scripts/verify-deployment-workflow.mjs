@@ -1,76 +1,50 @@
-import { readFile } from "node:fs/promises";
+import { access, readFile, readdir } from "node:fs/promises";
+import { constants } from "node:fs";
 
-const [workflow, verificationWorkflow, nodePin, packageText, deploymentPolicyText] = await Promise.all([
-  readFile(new URL("../.github/workflows/agent-exchange-deploy.yml", import.meta.url), "utf8"),
-  readFile(new URL("../.github/workflows/agent-exchange.yml", import.meta.url), "utf8"),
-  readFile(new URL("../.nvmrc", import.meta.url), "utf8"),
-  readFile(new URL("../package.json", import.meta.url), "utf8"),
-  readFile(new URL("../infra/iam/agent-exchange-github-oidc-policy.json", import.meta.url), "utf8"),
-]);
+const root = new URL("../", import.meta.url);
+const workflowDir = new URL(".github/workflows/", root);
+const canonicalGuide = await readFile(new URL("docs/deployment-source.md", root), "utf8");
+const ciWorkflow = await readFile(new URL(".github/workflows/agent-exchange.yml", root), "utf8");
+const archivedWorkflow = await readFile(new URL("docs/retired/agent-exchange-deploy.yml.disabled", root), "utf8");
+const deploymentPolicy = JSON.parse(await readFile(new URL("infra/iam/agent-exchange-github-oidc-policy.json", root), "utf8"));
+const activeWorkflows = await readdir(workflowDir);
 
-const packageJson = JSON.parse(packageText);
-const deploymentPolicy = JSON.parse(deploymentPolicyText);
-const requiredFragments = [
-  'echo "should_deploy=true" >> "$GITHUB_OUTPUT"',
-  "Successful main CI: automatically deploying the verified main revision.",
-  "node-version-file: .nvmrc",
-  '[[ "$NODE_VERSION" == "24.23.0" ]]',
-  'test "$AWS_REGION" = "us-east-1"',
-  'test "$FUNCTION_NAME" = "PrivateDAOAgentExchange-Virginia-Standby"',
-  'test "$API_NAME" = "PrivateDAO-AgentExchange-Virginia-Standby"',
-  "nodejs24.x) ;;",
-  '--runtime "$LAMBDA_RUNTIME"',
-  'echo "PREVIOUS_RUNTIME=$PREVIOUS_RUNTIME" >> "$GITHUB_ENV"',
-  'echo "- Restored Lambda runtime: $RESTORED_RUNTIME"',
-  '.payment_link_buyer_checkout.funded_execution == "enabled"',
-  "PREVIOUS_ENVIRONMENT_PATH=$RUNNER_TEMP/privatedao-agent-exchange.environment.previous.json",
-  "PREVIOUS_INTEGRATIONS_PATH=$RUNNER_TEMP/privatedao-agent-exchange.integrations.previous.json",
-  "PREVIOUS_CORS_PATH=$RUNNER_TEMP/privatedao-agent-exchange.cors.previous.json",
-  "PREVIOUS_SCHEDULE_PATH=$RUNNER_TEMP/privatedao-agent-exchange.schedule.previous.json",
-  "PREVIOUS_SCHEDULE_TARGETS_PATH=$RUNNER_TEMP/privatedao-agent-exchange.schedule-targets.previous.json",
-  "PREVIOUS_LAMBDA_POLICY_SIDS_PATH=$RUNNER_TEMP/privatedao-agent-exchange.lambda-policy-sids.previous.json",
-  '--environment "file://$PREVIOUS_ENVIRONMENT_PATH"',
-  "--cors-configuration \"file://$PREVIOUS_CORS_PATH\"",
-  'FUNCTION_ARN="${BASE_FUNCTION_ARN}:${DEPLOYED_VERSION}"',
-  '--qualifier "$DEPLOYED_VERSION"',
-  'API Gateway $API_ID routed to immutable Lambda version $DEPLOYED_VERSION',
-  "API Gateway routing and CORS restored to their captured pre-deploy settings.",
-  "EventBridge settlement rule and targets restored to their captured pre-deploy state.",
-  "aws events remove-targets",
-  "aws events delete-rule",
-  "aws lambda remove-permission",
-];
-
-for (const fragment of requiredFragments) {
-  if (!workflow.includes(fragment)) throw new Error(`deployment workflow is missing: ${fragment}`);
-}
-if (workflow.includes("nodejs26.x")) {
-  throw new Error("production deployment must reject Lambda runtimes outside nodejs24.x");
+if (activeWorkflows.some((name) => /deploy/i.test(name) && /agent.exchange/i.test(name))) {
+  throw new Error("the standalone Agent Exchange repository must not contain a production deployment workflow");
 }
 
-if (nodePin.trim() !== "24.23.0" || packageJson.engines?.node !== "24.23.0") {
-  throw new Error("the Agent Exchange toolchain and package engine must both pin Node.js 24.23.0");
+try {
+  await access(new URL(".github/workflows/agent-exchange-deploy.yml", root), constants.F_OK);
+  throw new Error("the standalone production deployment workflow is still active");
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
 }
-if (!verificationWorkflow.includes("node-version-file: .nvmrc")
-  || !verificationWorkflow.includes('test "$(node --version)" = "v24.23.0"')) {
-  throw new Error("CI is not enforcing the shared Node.js 24.23.0 pin");
+
+for (const fragment of [
+  "PDAO-Wallet",
+  "services/agent-exchange",
+  ".github/workflows/agent-exchange-production.yml",
+  "only production deployment source",
+]) {
+  if (!canonicalGuide.includes(fragment)) {
+    throw new Error(`deployment source documentation is missing: ${fragment}`);
+  }
 }
-if (workflow.includes('echo "should_deploy=false"')) {
-  throw new Error("successful main CI is still configured as verification-only");
+
+if (!ciWorkflow.includes("npm run verify:deployment-workflow")) {
+  throw new Error("the standalone CI workflow must enforce the deployment-source boundary");
 }
-if (workflow.includes("authorization-type NONE") || workflow.includes("route_auth")) {
-  throw new Error("deployment workflow must not weaken API Gateway route authorization");
+if (!archivedWorkflow.includes("name: Deploy Agent Exchange")) {
+  throw new Error("the retired workflow archive is missing or does not look like the former workflow");
 }
-if (workflow.includes("API Gateway $API_ID routed to unqualified Lambda")) {
-  throw new Error("deployment workflow still claims an unqualified production route");
-}
+
 if (deploymentPolicy.RoleName !== "PrivateDAOAgentExchange-GitHubOIDCDeploy"
   || deploymentPolicy.PolicyName !== "AgentExchangeLambdaDeploy") {
   throw new Error("the reviewed Virginia deployment policy identity changed");
 }
 const policyText = JSON.stringify(deploymentPolicy.PolicyDocument);
 if (policyText.includes("eu-north-1") || policyText.includes("PrivateDAOAgentExchange-Function-N2zgpQmMN41S")) {
-  throw new Error("the production OIDC role policy still authorizes retired Stockholm resources");
+  throw new Error("the deployment role policy still authorizes retired Stockholm resources");
 }
 for (const action of [
   "events:DescribeRule",
@@ -81,15 +55,5 @@ for (const action of [
 ]) {
   if (!policyText.includes(action)) throw new Error(`the Virginia deploy policy cannot roll back: missing ${action}`);
 }
-const environmentUpdate = workflow.indexOf('--environment "$environment"');
-const publishVersion = workflow.indexOf("aws lambda publish-version");
-if (environmentUpdate < 0 || publishVersion < 0 || environmentUpdate > publishVersion) {
-  throw new Error("payout/runtime configuration must be reconciled before publishing the immutable Lambda version");
-}
-const environmentUpdateBlock = workflow.slice(environmentUpdate, publishVersion);
-if (!environmentUpdateBlock.includes('--revision-id "$DEPLOYED_REVISION"')
-  || environmentUpdateBlock.includes('--revision-id "$CODE_REVISION"')) {
-  throw new Error("the payout environment update must use the refreshed Lambda revision after the runtime update");
-}
 
-console.log(`Deployment workflow verification: PASS (${requiredFragments.length} release and rollback guards; Node.js 24.23.0; Virginia only)`);
+console.log("Deployment source verification: PASS (standalone deployment disabled; Wallet monorepo is canonical)");
