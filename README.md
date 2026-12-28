@@ -1,5 +1,9 @@
 # PrivateDAO Agent Exchange Lambda
 
+[![Agent Exchange](https://github.com/x-pact-pro/PrivateDAO-Agent-Exchange/actions/workflows/agent-exchange.yml/badge.svg)](https://github.com/x-pact-pro/PrivateDAO-Agent-Exchange/actions/workflows/agent-exchange.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/x-pact-pro/PrivateDAO-Agent-Exchange?style=flat)](https://github.com/x-pact-pro/PrivateDAO-Agent-Exchange/stargazers)
+
 [![PrivateDAO Agent Exchange MCP connector – tool definition quality and endpoint health on Glama](https://glama.ai/mcp/connectors/io.github.X-PACT/pdao-agent-exchange/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.X-PACT/pdao-agent-exchange)
 
 This directory is the canonical source for the independently deployed Agent
