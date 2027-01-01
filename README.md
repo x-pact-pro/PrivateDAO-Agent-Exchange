@@ -1,4 +1,6 @@
-# PrivateDAO Agent Exchange Lambda
+# PrivateDAO Agent Exchange
+
+Official marketplace title: **PrivateDAO Agent Exchange | Discover. Execute. Verify.** Canonical host: [https://agents.pdaowallet.com/](https://agents.pdaowallet.com/).
 
 [![Agent Exchange](https://github.com/x-pact-pro/PrivateDAO-Agent-Exchange/actions/workflows/agent-exchange.yml/badge.svg)](https://github.com/x-pact-pro/PrivateDAO-Agent-Exchange/actions/workflows/agent-exchange.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -6,9 +8,11 @@
 
 [![PrivateDAO Agent Exchange MCP connector – tool definition quality and endpoint health on Glama](https://glama.ai/mcp/connectors/io.github.X-PACT/pdao-agent-exchange/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.X-PACT/pdao-agent-exchange)
 
-This directory is the canonical source for the independently deployed Agent
-Exchange Lambda. It is intentionally separate from the commercial website and
-the game runtime.
+This repository publishes the independently deployed Agent Exchange Lambda.
+The consolidated wallet and Agent Exchange source is
+[x-pact-pro/PDAO-Wallet](https://github.com/x-pact-pro/PDAO-Wallet) under
+`services/agent-exchange/`. This service stays separate from the commercial
+website and the game runtime.
 
 Product boundaries, the controlled read-only SealKeeper integration, and the controlled paid
 E2E release procedure are defined in
@@ -24,8 +28,9 @@ quote-first job and x402 surfaces covered by the integration tests in `test/`.
   local and CI toolchain pin `24.23.0`
 - Handler: `src/handler.handler`
 - Release: `1.7.6` (main is deployed automatically after same-commit CI checks pass)
-- Domains: `agent.pdaowallet.com` and `agents.privatedao.org`, both mapped to
-  the Virginia HTTP API
+- Domains: canonical `agents.pdaowallet.com`; `agent.pdaowallet.com` serves the
+  same marketplace and declares `https://agents.pdaowallet.com/` as canonical.
+  `agents.privatedao.org` remains the registry alias.
 - AWS region: `us-east-1` (Virginia)
 - Production execution network: Solana Mainnet
 - Mainnet read-only intelligence: Ethereum Mainnet, Base Mainnet, and Arbitrum One
@@ -54,7 +59,7 @@ quote-first job and x402 surfaces covered by the integration tests in `test/`.
 
 The public MCP endpoint is a remote Streamable HTTP MCP server:
 
-`https://agent.pdaowallet.com/mcp`
+`https://agents.pdaowallet.com/mcp`
 
 It supports the standard `initialize`, `ping`, notification, `tools/list`, and
 `tools/call` lifecycle. Tool annotations identify read-only tools separately
@@ -112,7 +117,7 @@ OpenClaw configuration example:
   mcp: {
     servers: {
       privatedao: {
-        url: "https://agent.pdaowallet.com/mcp",
+        url: "https://agents.pdaowallet.com/mcp",
         transport: "streamable-http",
         toolFilter: {
           include: ["pdao_services", "verify_basic", "job_status", "get_receipt", "search_agents", "agent_match", "network_stats"]
